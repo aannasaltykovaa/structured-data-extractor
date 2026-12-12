@@ -89,14 +89,18 @@ if st.button("Extract Invoice"):
 
 
 # simulated incorrect ai responses
-class SimulatedFailureClient:
+class SimulatedInvoiceClient:
 
-    def __init__(self):
+    def __init__(self, correct_on_retry=False):
+        self.correct_on_retry = correct_on_retry
+        self.attempt = 0
         self.responses = self
 
     def parse(self, **kwargs):
 
-        bad_invoice = InvoiceDraft(
+        self.attempt += 1
+        corrected = self.correct_on_retry and self.attempt > 1
+        draft = InvoiceDraft(
             invoice_number="INV-1001",
             vendor_name="ABC Office Supplies",
             invoice_date="2026-10-15",
@@ -116,35 +120,35 @@ class SimulatedFailureClient:
             ],
             subtotal="160.00",
             tax_amount="0.00",
-            total_amount="200.00",
+            total_amount="160.00" if corrected else "200.00",
             currency="USD"
         )
 
-        return SimpleNamespace(output_parsed=bad_invoice)
+        return SimpleNamespace(output_parsed=draft)
 
 
 st.divider()
 
-st.subheader("Failure Simulation")
+st.subheader("Validation simulations")
+st.write("Both simulations use scripted responses and the real validation and retry code.")
+repair = st.button("Simulate Successful Correction")
+failure = st.button("Simulate Edge Case Failure")
 
-st.write(
-    "This simulation returns an incorrect invoice total "
-    "on every attempt to test the DLQ fallback."
-)
-
-if st.button("Simulate Edge Case Failure"):
-
-    with st.spinner("Testing failure handling..."):
+if repair or failure:
+    source = """ABC Office Supplies
+Invoice INV-1001, October 15, 2026, USD
+Keyboard: 2 x $50.00 = $100.00
+Mouse: 3 x $20.00 = $60.00
+Subtotal $160.00, tax $0.00, total $160.00"""
+    with st.spinner("Testing validation..."):
         result = extract_with_retry(
-            "Simulated invoice with incorrect total",
+            source,
             max_retries=3,
-            client=SimulatedFailureClient()
+            enable_reflection=True,
+            client=SimulatedInvoiceClient(correct_on_retry=repair)
         )
-
     st.session_state["result"] = result
-    st.session_state["raw_text"] = (
-        "Simulated invoice with incorrect total"
-    )
+    st.session_state["raw_text"] = source
 
 
 # display results
